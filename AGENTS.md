@@ -4,6 +4,10 @@
 
 Ensure benchmark runs are reproducible, comparable, and explainable.
 
+## Repository Rules
+
+- Canonical remote GitHub repository: `https://github.com/laoyu17/memory-bench.git`
+
 ## Code Rules
 
 - Keep implementation simple (KISS / YAGNI).
