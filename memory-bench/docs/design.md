@@ -43,6 +43,7 @@ Memory Bench 继续保持**轻量、可复现、可比较**的多轮对话记忆
 - `retrieval_memory` 默认后端为 `hybrid`。
 - `vector` 后端不可用时允许降级到 `lexical`，并记录 warning。
 - 不引入数据库/消息队列等重型依赖。
+- 配置优先级：CLI 显式参数 > `strategies.yaml` > `benchmark.yaml` 默认值。
 
 ## 输出策略
 
@@ -156,6 +157,11 @@ Runtime bridge 使用 **JSONL over stdio**（UTF-8，一行一个 JSON 对象）
 验收入口：
 
 - `memory-bench runtime-check --config configs/benchmark.yaml`
+
+### strategies 配置语义
+
+- `configs/strategies.yaml` 的 `enabled` 字段为元信息，不控制运行时是否执行。
+- 实际执行策略由 CLI 的 `--strategy` 显式选择。
 
 ## 版本边界
 

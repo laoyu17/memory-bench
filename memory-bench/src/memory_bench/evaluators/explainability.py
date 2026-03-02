@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from memory_bench.datasets import read_jsonl
-from memory_bench.evaluators.scoring import constraint_violations
-from memory_bench.strategies.parsing import extract_kv_pairs
+from memory_bench.evaluators.scoring import constraint_violations, split_fact_matches
+from memory_bench.strategies.parsing import extract_kv_pairs, normalize_fact_pair
 from memory_bench.types import EvalResult, Sample
 
 
@@ -129,18 +129,7 @@ def _resolve_expected_facts(sample: Sample | None) -> list[str]:
 
 
 def _split_matched_facts(answer: str, expected_facts: list[str]) -> tuple[list[str], list[str]]:
-    answer_lower = answer.lower()
-    matched: list[str] = []
-    missed: list[str] = []
-    for fact in expected_facts:
-        fact_text = fact.strip()
-        if not fact_text:
-            continue
-        if fact_text.lower() in answer_lower:
-            matched.append(fact_text)
-        else:
-            missed.append(fact_text)
-    return matched, missed
+    return split_fact_matches(answer, expected_facts)
 
 
 def _collect_violated_constraints(
@@ -165,10 +154,11 @@ def _collect_violated_constraints(
 def _collect_contradictions(answer: str, expected_facts: list[str]) -> list[str]:
     expected: dict[str, str] = {}
     for fact in expected_facts:
-        if "=" not in fact:
+        normalized = normalize_fact_pair(fact)
+        if normalized is None:
             continue
-        key, value = fact.split("=", 1)
-        expected[key.strip().lower()] = value.strip().lower()
+        key, value = normalized
+        expected[key.lower()] = value.lower()
 
     observed = {key.lower(): value.lower() for key, value in extract_kv_pairs(answer)}
     contradictions: list[str] = []

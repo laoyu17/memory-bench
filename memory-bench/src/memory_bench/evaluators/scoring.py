@@ -12,28 +12,30 @@ def memory_recall(answer: str, expected_facts: Iterable[str]) -> float:
     if not facts:
         return 1.0
 
-    observed: dict[str, str] = {}
-    for key, value in extract_kv_pairs(answer):
-        observed[key.lower()] = value.lower()
+    matched, _ = split_fact_matches(answer, facts)
+    return len(matched) / len(facts)
 
+
+def split_fact_matches(
+    answer: str,
+    expected_facts: Iterable[str],
+) -> tuple[list[str], list[str]]:
+    facts = [fact.strip() for fact in expected_facts if fact.strip()]
+    if not facts:
+        return [], []
+
+    observed = _collect_observed_pairs(answer)
     answer_lower = answer.lower()
-    hits = 0
+    matched: list[str] = []
+    missed: list[str] = []
+
     for fact in facts:
-        normalized = normalize_fact_pair(fact)
-        if normalized is None:
-            if fact.lower() in answer_lower:
-                hits += 1
-            continue
+        if _fact_hit(fact, observed=observed, answer_lower=answer_lower):
+            matched.append(fact)
+        else:
+            missed.append(fact)
 
-        key, value = normalized
-        observed_value = observed.get(key.lower())
-        if observed_value == value.lower():
-            hits += 1
-            continue
-
-        if f"{key}={value}".lower() in answer_lower:
-            hits += 1
-    return hits / len(facts)
+    return matched, missed
 
 
 def constraint_violations(answer: str, hard_constraints: Iterable[str]) -> int:
@@ -97,9 +99,7 @@ def contradiction_count(answer: str, expected_facts: Iterable[str]) -> int:
         key, value = normalized
         expected[key.lower()] = value.lower()
 
-    observed: dict[str, str] = {}
-    for key, value in extract_kv_pairs(answer):
-        observed[key.lower()] = value.lower()
+    observed = _collect_observed_pairs(answer)
 
     contradictions = 0
     for key, value in expected.items():
@@ -109,3 +109,28 @@ def contradiction_count(answer: str, expected_facts: Iterable[str]) -> int:
         if observed_value != value:
             contradictions += 1
     return contradictions
+
+
+def _collect_observed_pairs(answer: str) -> dict[str, str]:
+    observed: dict[str, str] = {}
+    for key, value in extract_kv_pairs(answer):
+        observed[key.lower()] = value.lower()
+    return observed
+
+
+def _fact_hit(
+    fact: str,
+    *,
+    observed: dict[str, str],
+    answer_lower: str,
+) -> bool:
+    normalized = normalize_fact_pair(fact)
+    if normalized is None:
+        return fact.lower() in answer_lower
+
+    key, value = normalized
+    observed_value = observed.get(key.lower())
+    if observed_value == value.lower():
+        return True
+
+    return f"{key}={value}".lower() in answer_lower

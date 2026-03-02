@@ -98,6 +98,7 @@ clustering 模式归一化兜底规则：
   - `--emit-analysis <path>`
 - `report`
   - `--analysis <path>`
+  - `--baseline-run <run_id>.jsonl`
   - `--dataset-dir <path>`
   - `--with-clusters`
   - `--html`（v0.3 启用）
@@ -109,6 +110,12 @@ runtime 健康检查配置语义（`adapter.runtime.health_check`）：
 
 - `expected_output`：主期望值（向后兼容）
 - `accepted_outputs`：可接受输出集合（如 `ok/healthy/ready`）
+
+检索配置优先级（`retrieval_memory`）：
+
+- CLI 显式参数（如 `--retrieval-backend`）
+- `configs/strategies.yaml`
+- `configs/benchmark.yaml` 默认值
 
 ## 回归机制（保持 v0.1 锚点）
 

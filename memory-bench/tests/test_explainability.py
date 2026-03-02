@@ -88,6 +88,105 @@ def test_build_explainability_entries_and_summary(tmp_path: Path) -> None:
     assert summary["judge_rationale_coverage_rate"] == 1.0
 
 
+def test_explainability_fact_matching_uses_alias_normalization(tmp_path: Path) -> None:
+    dataset_dir = tmp_path / "data" / "benchmark_sets"
+    dataset_dir.mkdir(parents=True, exist_ok=True)
+    sample = {
+        "id": "preference_memory_001",
+        "category": "preference_memory",
+        "dialogue": [
+            {
+                "role": "user",
+                "content": (
+                    "remember breakfast_style=high_protein "
+                    "favorite_drink=oat_latte budget_usd=20"
+                ),
+            },
+            {"role": "assistant", "content": "ok"},
+            {"role": "user", "content": "what should I order"},
+        ],
+        "target_query": "what should I order",
+        "memory_points": [
+            "breakfast_style=high_protein",
+            "favorite_drink=oat_latte",
+            "budget_usd=20",
+        ],
+        "hard_constraints": [],
+        "expected_facts": [
+            "breakfast_style=high_protein",
+            "favorite_drink=oat_latte",
+            "budget_usd=20",
+        ],
+        "distractor_level": "low",
+    }
+    path = dataset_dir / "preference_memory.jsonl"
+    path.write_text(json.dumps(sample, ensure_ascii=False) + "\n", encoding="utf-8")
+    samples = load_sample_index(dataset_dir)
+
+    run_results = [
+        EvalResult(
+            run_id="run-1",
+            sample_id="preference_memory_001",
+            strategy="full_context",
+            adapter="mock",
+            final_answer="style=high_protein drink=oat_latte budget=20",
+            memory_hits=1.0,
+            constraint_violations=0,
+            contradictions=0,
+            latency_ms=1.0,
+        )
+    ]
+
+    entries = build_explainability_entries(run_results=run_results, samples_by_id=samples)
+    assert entries[0]["matched_facts"] == [
+        "breakfast_style=high_protein",
+        "favorite_drink=oat_latte",
+        "budget_usd=20",
+    ]
+    assert entries[0]["missed_facts"] == []
+
+
+def test_explainability_contradictions_use_alias_normalization(tmp_path: Path) -> None:
+    dataset_dir = tmp_path / "data" / "benchmark_sets"
+    dataset_dir.mkdir(parents=True, exist_ok=True)
+    sample = {
+        "id": "preference_memory_001",
+        "category": "preference_memory",
+        "dialogue": [
+            {"role": "user", "content": "remember breakfast_style=high_protein"},
+            {"role": "assistant", "content": "ok"},
+            {"role": "user", "content": "what should I order"},
+        ],
+        "target_query": "what should I order",
+        "memory_points": ["breakfast_style=high_protein"],
+        "hard_constraints": [],
+        "expected_facts": ["breakfast_style=high_protein"],
+        "distractor_level": "low",
+    }
+    path = dataset_dir / "preference_memory.jsonl"
+    path.write_text(json.dumps(sample, ensure_ascii=False) + "\n", encoding="utf-8")
+    samples = load_sample_index(dataset_dir)
+
+    run_results = [
+        EvalResult(
+            run_id="run-1",
+            sample_id="preference_memory_001",
+            strategy="full_context",
+            adapter="mock",
+            final_answer="style=low_carb",
+            memory_hits=0.0,
+            constraint_violations=0,
+            contradictions=1,
+            latency_ms=1.0,
+        )
+    ]
+
+    entries = build_explainability_entries(run_results=run_results, samples_by_id=samples)
+    assert entries[0]["contradictions"] == [
+        "breakfast_style: expected=high_protein, observed=low_carb"
+    ]
+
+
 def test_build_explainability_entries_uses_runtime_evidence(tmp_path: Path) -> None:
     dataset_dir = tmp_path / "data" / "benchmark_sets"
     _write_sample(dataset_dir)

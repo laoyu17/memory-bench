@@ -14,6 +14,7 @@ from memory_bench.evaluators import (
     infer_default_output_dir,
     infer_strategy_config_path,
     run_evaluation,
+    summarize_results,
 )
 from memory_bench.reports import load_run, render_compare_report, render_single_run_report
 
@@ -116,6 +117,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 
 def _cmd_report(args: argparse.Namespace) -> int:
     run_path = Path(args.run)
+    baseline_run_path = Path(args.baseline_run) if args.baseline_run else None
     benchmark_config_path = Path(args.config)
     config = load_benchmark_config(benchmark_config_path)
     output_dir = Path(args.output_dir)
@@ -124,6 +126,17 @@ def _cmd_report(args: argparse.Namespace) -> int:
         if args.dataset_dir
         else infer_default_dataset_dir(benchmark_config_path)
     )
+    baseline_summary: dict[str, float] | None = None
+    if baseline_run_path is not None:
+        baseline_results = load_run(baseline_run_path)
+        baseline_constraint_counts = {
+            result.sample_id: 1 if result.sample_id.startswith("constraint_memory_") else 0
+            for result in baseline_results
+        }
+        baseline_summary = summarize_results(
+            baseline_results,
+            baseline_constraint_counts,
+        ).model_dump()
 
     artifacts = render_single_run_report(
         run_results=load_run(run_path),
@@ -131,6 +144,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
         run_label=run_path.stem,
         golden_per_category=config.evaluation.golden_subset_per_category,
         drift_threshold=config.evaluation.drift_threshold,
+        baseline_summary=baseline_summary,
         analysis_path=(Path(args.analysis) if args.analysis else None),
         dataset_dir=dataset_dir,
         with_clusters=args.with_clusters,
@@ -221,6 +235,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     report_parser = subparsers.add_parser("report", help="Generate report for one run")
     report_parser.add_argument("--run", required=True)
+    report_parser.add_argument(
+        "--baseline-run",
+        default="",
+        help="Optional baseline run JSONL for drift warning comparison.",
+    )
     report_parser.add_argument("--config", default="configs/benchmark.yaml")
     report_parser.add_argument("--output-dir", default="outputs/reports")
     report_parser.add_argument(

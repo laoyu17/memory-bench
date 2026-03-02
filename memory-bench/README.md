@@ -55,6 +55,7 @@ Create reports:
 ```bash
 memory-bench report \
   --run outputs/runs/<run_id>.jsonl \
+  --baseline-run outputs/runs/<baseline_run_id>.jsonl \
   --config configs/benchmark.yaml \
   --dataset-dir data/benchmark_sets
 memory-bench compare --runs outputs/runs/run_a.jsonl outputs/runs/run_b.jsonl --name baseline_compare
@@ -70,6 +71,15 @@ Runtime integration contract check:
 ```bash
 memory-bench runtime-check --config configs/benchmark.yaml
 ```
+
+For memory-manager bridge rollout, use:
+
+```bash
+export MEMORY_MANAGER_BASE_URL=http://127.0.0.1:8080
+memory-bench runtime-check --config configs/benchmark.runtime-memory-manager.yaml
+```
+
+Runtime/memory-manager contract runbook: `docs/runtime_memory_manager_runbook.md`
 
 Runtime health-check config (compatible with `ok/healthy/ready`):
 
@@ -93,9 +103,13 @@ memory-bench generate --config configs/benchmark.yaml
 memory-bench eval --strategy <name> --adapter <mock|openai|runtime> --config configs/benchmark.yaml \
   [--judge-mode rule|hybrid] [--retrieval-backend lexical|vector|hybrid]
 memory-bench compare --runs outputs/runs/*.jsonl
-memory-bench report --run <run_id>.jsonl [--dataset-dir data/benchmark_sets]
+memory-bench report --run <run_id>.jsonl [--baseline-run <baseline_run_id>.jsonl] [--dataset-dir data/benchmark_sets]
 memory-bench runtime-check --config configs/benchmark.yaml
 ```
+
+Notes:
+
+- `strategies.yaml` field `enabled` is metadata-only; CLI `--strategy` selects what actually runs.
 
 ## Quality Gates
 

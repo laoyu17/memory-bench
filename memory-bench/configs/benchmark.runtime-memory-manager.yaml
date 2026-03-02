@@ -1,0 +1,59 @@
+seed: 20260301
+schema_version: 1
+output_dir: outputs
+dataset:
+  categories:
+    preference_memory: 30
+    constraint_memory: 30
+    slot_memory: 30
+    distractor_memory: 30
+  default_distractor_level: medium
+evaluation:
+  golden_subset_per_category: 5
+  drift_threshold: 0.03
+  collect_latency: true
+  judge:
+    default_mode: rule
+    supported_modes:
+      - rule
+      - hybrid
+    agreement_threshold: 0.85
+    agreement_tolerance: 0.2
+  gate_policy:
+    offline_required: true
+    online_optional: true
+  analysis:
+    emit_sidecar_default: false
+    sidecar_suffix: ".analysis.jsonl"
+
+retrieval:
+  default_backend: hybrid
+  supported_backends:
+    - lexical
+    - vector
+    - hybrid
+  top_k: 8
+  vector:
+    provider: openai
+    embedding_model: "${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}"
+    api_key_env: OPENAI_API_KEY
+    fail_open_to_lexical: true
+
+adapter:
+  type: runtime
+  runtime:
+    bridge_command:
+      - python
+      - -m
+      - memory_bench.runtime_bridge.memory_manager_bridge
+    timeout_ms: 30000
+    mock_fallback: false
+    health_check:
+      method: health_check
+      expected_output: ok
+      accepted_outputs:
+        - ok
+        - healthy
+        - ready
+      timeout_ms: 5000
+

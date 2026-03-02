@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 from memory_bench.evaluators import run_evaluation
 from memory_bench.evaluators import runner as runner_module
@@ -114,3 +115,72 @@ def test_retrieval_memory_query_uses_target_query(
     )
 
     assert captured_queries == ["what is my favorite drink"]
+
+
+def test_retrieval_runtime_options_merge_benchmark_defaults() -> None:
+    cfg = runner_module._inject_runtime_strategy_options(
+        strategy_name="retrieval_memory",
+        strategy_cfg={
+            "top_k": 5,
+            "vector": {
+                "base_url": "https://example.com/v1",
+            },
+        },
+        benchmark_config={
+            "retrieval": {
+                "default_backend": "hybrid",
+                "supported_backends": ["lexical", "vector", "hybrid"],
+                "vector": {
+                    "provider": "openai",
+                    "embedding_model": "text-embedding-3-small",
+                    "api_key_env": "OPENAI_API_KEY",
+                    "fail_open_to_lexical": False,
+                },
+            }
+        },
+        retrieval_backend=None,
+    )
+
+    assert cfg["top_k"] == 5
+    assert cfg["default_backend"] == "hybrid"
+    assert cfg["supported_backends"] == ["lexical", "vector", "hybrid"]
+    assert cfg["vector"]["provider"] == "openai"
+    assert cfg["vector"]["embedding_model"] == "text-embedding-3-small"
+    assert cfg["vector"]["base_url"] == "https://example.com/v1"
+    assert cfg["vector"]["fail_open_to_lexical"] is False
+
+
+def test_retrieval_runtime_options_cli_backend_has_highest_priority() -> None:
+    cfg = runner_module._inject_runtime_strategy_options(
+        strategy_name="retrieval_memory",
+        strategy_cfg={"default_backend": "lexical"},
+        benchmark_config={"retrieval": {"default_backend": "hybrid"}},
+        retrieval_backend="vector",
+    )
+    assert cfg["retrieval_backend"] == "vector"
+    assert cfg["default_backend"] == "lexical"
+
+
+def test_load_strategy_config_treats_enabled_as_metadata_only(tmp_path: Path) -> None:
+    path = tmp_path / "strategies.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "retrieval_memory": {
+                    "enabled": False,
+                    "top_k": 3,
+                },
+                "full_context": {
+                    "enabled": True,
+                },
+            },
+            sort_keys=False,
+            allow_unicode=True,
+        ),
+        encoding="utf-8",
+    )
+
+    parsed = runner_module._load_strategy_config(path)
+    assert parsed["retrieval_memory"]["top_k"] == 3
+    assert "enabled" not in parsed["retrieval_memory"]
+    assert "enabled" not in parsed["full_context"]

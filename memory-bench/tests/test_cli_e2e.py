@@ -151,3 +151,93 @@ def test_generate_eval_report_compare_pipeline(tmp_path: Path, monkeypatch, caps
     )
     assert Path(compare_payload["markdown"]).exists()
     assert Path(compare_payload["csv"]).exists()
+
+
+def test_report_supports_baseline_run_for_drift_warnings(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    project_root = Path(__file__).resolve().parents[1]
+    config_path = project_root / "configs" / "benchmark.yaml"
+    strategy_config = project_root / "configs" / "strategies.yaml"
+
+    dataset_dir = tmp_path / "dataset"
+    runs_dir = tmp_path / "runs"
+    reports_dir = tmp_path / "reports"
+
+    _run_cli(
+        monkeypatch,
+        capsys,
+        [
+            "generate",
+            "--config",
+            str(config_path),
+            "--output-dir",
+            str(dataset_dir),
+        ],
+    )
+
+    baseline_eval = _run_cli(
+        monkeypatch,
+        capsys,
+        [
+            "eval",
+            "--strategy",
+            "full_context",
+            "--adapter",
+            "mock",
+            "--config",
+            str(config_path),
+            "--dataset-dir",
+            str(dataset_dir),
+            "--output-dir",
+            str(runs_dir),
+            "--strategy-config",
+            str(strategy_config),
+        ],
+    )
+    current_eval = _run_cli(
+        monkeypatch,
+        capsys,
+        [
+            "eval",
+            "--strategy",
+            "sliding_window",
+            "--adapter",
+            "mock",
+            "--config",
+            str(config_path),
+            "--dataset-dir",
+            str(dataset_dir),
+            "--output-dir",
+            str(runs_dir),
+            "--strategy-config",
+            str(strategy_config),
+        ],
+    )
+
+    baseline_run = Path(baseline_eval["run_path"])
+    current_run = Path(current_eval["run_path"])
+    report_payload = _run_cli(
+        monkeypatch,
+        capsys,
+        [
+            "report",
+            "--run",
+            str(current_run),
+            "--baseline-run",
+            str(baseline_run),
+            "--config",
+            str(config_path),
+            "--output-dir",
+            str(reports_dir),
+            "--dataset-dir",
+            str(dataset_dir),
+        ],
+    )
+    assert report_payload["warnings"]
+    assert any(
+        "memory_recall_rate drift" in str(item)
+        for item in report_payload["warnings"]
+    )

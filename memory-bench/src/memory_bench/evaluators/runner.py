@@ -228,6 +228,8 @@ def _load_strategy_config(path: Path) -> dict[str, dict[str, Any]]:
     for key, value in raw.items():
         if isinstance(value, dict):
             cfg = dict(value)
+            # `enabled` is treated as metadata only. Execution remains controlled
+            # by CLI strategy selection for backward compatibility.
             cfg.pop("enabled", None)
             output[key] = cfg
         else:
@@ -250,13 +252,30 @@ def _inject_runtime_strategy_options(
     if strategy_name != "retrieval_memory":
         return cfg
 
-    if retrieval_backend:
-        cfg["retrieval_backend"] = retrieval_backend
     retrieval_cfg = dict(benchmark_config.get("retrieval") or {})
     if retrieval_cfg:
-        cfg.setdefault("default_backend", retrieval_cfg.get("default_backend", "hybrid"))
-        cfg.setdefault("top_k", retrieval_cfg.get("top_k", 8))
+        # Priority: CLI explicit > strategy config > benchmark defaults.
+        cfg = _merge_dicts(retrieval_cfg, cfg)
+
+    if retrieval_backend:
+        cfg["retrieval_backend"] = retrieval_backend
+
+    cfg.setdefault("default_backend", "hybrid")
+    cfg.setdefault("top_k", 8)
     return cfg
+
+
+def _merge_dicts(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    merged: dict[str, Any] = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _merge_dicts(
+                dict(merged[key]),
+                dict(value),
+            )
+            continue
+        merged[key] = value
+    return merged
 
 
 def _create_judge(
