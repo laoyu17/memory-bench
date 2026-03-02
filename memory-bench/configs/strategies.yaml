@@ -20,3 +20,22 @@ structured_memory:
     - hard_constraints
     - named_entities
     - task_goal
+
+retrieval_memory:
+  enabled: false
+  default_backend: hybrid
+  supported_backends:
+    - lexical
+    - vector
+    - hybrid
+  top_k: 8
+  fusion:
+    lexical_weight: 0.5
+    vector_weight: 0.5
+  vector:
+    provider: openai
+    base_url: "${OPENAI_BASE_URL:-https://api.openai.com/v1}"
+    embedding_model: "${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}"
+    api_key_env: OPENAI_API_KEY
+    timeout: 60
+    fail_open_to_lexical: true

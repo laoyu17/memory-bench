@@ -1,6 +1,6 @@
 # Memory Bench Roadmap
 
-## v0.1 - Benchmark Core (Current)
+## v0.1 - Benchmark Core
 
 - Status: ✅ implemented
 - Dataset: 4 categories, 120 total samples
@@ -10,6 +10,7 @@
 
 ## v0.2 - Strategy Enhancements
 
+- Status: ✅ completed and verified on 2026-03-02
 - Add `retrieval_memory`
 - Failure sample clustering
 - Better metric explainability
@@ -17,6 +18,12 @@
 
 ## v0.3 - Visualization & Integration
 
-- HTML report and charts
-- Integration with agent-runtime-lab memory manager
-- Runtime adapter production integration
+- Status: 🚧 in progress (runtime contract + HTML landed, memory-manager closure ongoing)
+- HTML report and charts ✅
+- Runtime adapter bridge + `runtime-check` health gate ✅
+- Integration with agent-runtime-lab memory manager (contract-level runbook) 🚧
+
+## Release Plan
+
+- `0.2.1`: scoring semantics fix + report sidecar fail-fast + status/doc alignment ✅
+- `0.3.0`: runtime integration closure with memory-manager contract acceptance (next)

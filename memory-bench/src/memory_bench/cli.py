@@ -3,7 +3,11 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
+import yaml
+
+from memory_bench.adapters.runtime import RuntimeAdapter
 from memory_bench.datasets import generate_samples, load_benchmark_config, write_jsonl
 from memory_bench.evaluators import (
     infer_default_dataset_dir,
@@ -74,6 +78,9 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         dataset_dir=dataset_dir,
         output_dir=output_dir,
         strategy_config_path=strategy_config_path,
+        judge_mode=args.judge_mode or None,
+        retrieval_backend=args.retrieval_backend or None,
+        emit_analysis_path=(Path(args.emit_analysis) if args.emit_analysis else None),
     )
     print(json.dumps({"ok": True, **result}, ensure_ascii=False))
     return 0
@@ -109,8 +116,14 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 
 def _cmd_report(args: argparse.Namespace) -> int:
     run_path = Path(args.run)
-    config = load_benchmark_config(Path(args.config))
+    benchmark_config_path = Path(args.config)
+    config = load_benchmark_config(benchmark_config_path)
     output_dir = Path(args.output_dir)
+    dataset_dir = (
+        Path(args.dataset_dir)
+        if args.dataset_dir
+        else infer_default_dataset_dir(benchmark_config_path)
+    )
 
     artifacts = render_single_run_report(
         run_results=load_run(run_path),
@@ -118,21 +131,50 @@ def _cmd_report(args: argparse.Namespace) -> int:
         run_label=run_path.stem,
         golden_per_category=config.evaluation.golden_subset_per_category,
         drift_threshold=config.evaluation.drift_threshold,
+        analysis_path=(Path(args.analysis) if args.analysis else None),
+        dataset_dir=dataset_dir,
+        with_clusters=args.with_clusters,
+        html=args.html,
     )
 
+    payload: dict[str, object] = {
+        "ok": True,
+        "markdown": str(artifacts.markdown_path),
+        "csv": str(artifacts.csv_path),
+        "summary": artifacts.summary,
+        "warnings": artifacts.warnings,
+    }
+    if artifacts.analysis_path is not None:
+        payload["analysis"] = str(artifacts.analysis_path)
+    if artifacts.clusters_path is not None:
+        payload["clusters"] = str(artifacts.clusters_path)
+    if artifacts.html_path is not None:
+        payload["html"] = str(artifacts.html_path)
+
     print(
-        json.dumps(
-            {
-                "ok": True,
-                "markdown": str(artifacts.markdown_path),
-                "csv": str(artifacts.csv_path),
-                "summary": artifacts.summary,
-                "warnings": artifacts.warnings,
-            },
-            ensure_ascii=False,
-        )
+        json.dumps(payload, ensure_ascii=False)
     )
     return 0
+
+
+def _cmd_runtime_check(args: argparse.Namespace) -> int:
+    config_path = Path(args.config)
+    raw = _load_yaml(config_path)
+    runtime_cfg = dict((raw.get("adapter") or {}).get("runtime") or {})
+    if args.timeout_ms:
+        runtime_cfg["timeout_ms"] = int(args.timeout_ms)
+        health_cfg = dict(runtime_cfg.get("health_check") or {})
+        health_cfg.setdefault("timeout_ms", int(args.timeout_ms))
+        runtime_cfg["health_check"] = health_cfg
+
+    adapter = RuntimeAdapter(runtime_cfg)
+    health = adapter.health_check()
+    print(json.dumps({"ok": True, "status": "healthy", **health}, ensure_ascii=False))
+    return 0
+
+
+def _load_yaml(path: Path) -> dict[str, Any]:
+    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -154,6 +196,23 @@ def build_parser() -> argparse.ArgumentParser:
     eval_parser.add_argument("--dataset-dir", default="")
     eval_parser.add_argument("--output-dir", default="")
     eval_parser.add_argument("--strategy-config", default="")
+    eval_parser.add_argument(
+        "--judge-mode",
+        choices=["rule", "hybrid"],
+        default="",
+        help="Judge mode: default from config when omitted.",
+    )
+    eval_parser.add_argument(
+        "--retrieval-backend",
+        choices=["lexical", "vector", "hybrid"],
+        default="",
+        help="Only used by retrieval_memory strategy.",
+    )
+    eval_parser.add_argument(
+        "--emit-analysis",
+        default="",
+        help="Optional path to write per-sample analysis JSONL.",
+    )
 
     compare_parser = subparsers.add_parser("compare", help="Compare run outputs")
     compare_parser.add_argument("--runs", nargs="+", required=True)
@@ -164,6 +223,39 @@ def build_parser() -> argparse.ArgumentParser:
     report_parser.add_argument("--run", required=True)
     report_parser.add_argument("--config", default="configs/benchmark.yaml")
     report_parser.add_argument("--output-dir", default="outputs/reports")
+    report_parser.add_argument(
+        "--analysis",
+        default="",
+        help="Optional analysis JSONL path for load-or-generate.",
+    )
+    report_parser.add_argument(
+        "--dataset-dir",
+        default="",
+        help="Dataset directory for analysis sidecar generation.",
+    )
+    report_parser.add_argument(
+        "--with-clusters",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Include failure clusters in report outputs.",
+    )
+    report_parser.add_argument(
+        "--html",
+        action="store_true",
+        help="Emit an HTML report artifact.",
+    )
+
+    runtime_parser = subparsers.add_parser(
+        "runtime-check",
+        help="Run runtime bridge health-check and validate contract response.",
+    )
+    runtime_parser.add_argument("--config", default="configs/benchmark.yaml")
+    runtime_parser.add_argument(
+        "--timeout-ms",
+        type=int,
+        default=0,
+        help="Optional timeout override for this health-check run.",
+    )
 
     return parser
 
@@ -181,6 +273,8 @@ def main() -> int:
             return _cmd_compare(args)
         if args.command == "report":
             return _cmd_report(args)
+        if args.command == "runtime-check":
+            return _cmd_runtime_check(args)
 
         parser.error(f"unsupported command: {args.command}")
         return 2

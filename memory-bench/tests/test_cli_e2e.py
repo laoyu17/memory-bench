@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from memory_bench import cli
+from memory_bench.reports.io import load_html_payload
 
 
 def _run_cli(monkeypatch, capsys, argv: list[str]) -> dict[str, object]:
@@ -25,6 +26,7 @@ def test_generate_eval_report_compare_pipeline(tmp_path: Path, monkeypatch, caps
     dataset_dir = tmp_path / "dataset"
     runs_dir = tmp_path / "runs"
     reports_dir = tmp_path / "reports"
+    analysis_path = runs_dir / "full_context.analysis.jsonl"
 
     generate_payload = _run_cli(
         monkeypatch,
@@ -56,10 +58,13 @@ def test_generate_eval_report_compare_pipeline(tmp_path: Path, monkeypatch, caps
             str(runs_dir),
             "--strategy-config",
             str(strategy_config),
+            "--emit-analysis",
+            str(analysis_path),
         ],
     )
     run_a = Path(eval_payload_a["run_path"])
     assert run_a.exists()
+    assert Path(eval_payload_a["analysis_path"]).exists()
 
     eval_payload_b = _run_cli(
         monkeypatch,
@@ -94,10 +99,41 @@ def test_generate_eval_report_compare_pipeline(tmp_path: Path, monkeypatch, caps
             str(config_path),
             "--output-dir",
             str(reports_dir),
+            "--analysis",
+            str(analysis_path),
+            "--with-clusters",
+            "--html",
         ],
     )
     assert Path(report_payload["markdown"]).exists()
     assert Path(report_payload["csv"]).exists()
+    assert Path(report_payload["analysis"]).exists()
+    assert Path(report_payload["clusters"]).exists()
+    html_path = Path(report_payload["html"])
+    assert html_path.exists()
+    html_json_path = html_path.with_suffix(".html.json")
+    assert html_json_path.exists()
+    html_payload = load_html_payload(html_json_path)
+    assert html_payload.analysis_path == str(analysis_path)
+    assert "judge_rationale_coverage_rate" in html_payload.explainability
+    assert isinstance(html_payload.clusters, list)
+
+    report_auto_payload = _run_cli(
+        monkeypatch,
+        capsys,
+        [
+            "report",
+            "--run",
+            str(run_b),
+            "--config",
+            str(config_path),
+            "--output-dir",
+            str(reports_dir),
+            "--dataset-dir",
+            str(dataset_dir),
+        ],
+    )
+    assert Path(report_auto_payload["analysis"]).exists()
 
     compare_payload = _run_cli(
         monkeypatch,
