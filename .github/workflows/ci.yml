@@ -9,7 +9,7 @@ on:
       - "memory-bench/**"
 
 jobs:
-  test:
+  offline_required:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -38,4 +38,42 @@ jobs:
         run: ruff check src tests
 
       - name: Test with coverage gate
-        run: pytest
+        run: pytest --cov=memory_bench --cov-fail-under=80
+
+      - name: Runtime stub + HTML snapshot smoke
+        run: |
+          pytest -q tests/test_runtime_bridge.py::test_runtime_bridge_stub_e2e_via_runner --no-cov
+          pytest -q tests/test_html_render.py::test_render_html_report_snapshot_core_structure --no-cov
+
+  online_optional:
+    needs: offline_required
+    if: ${{ secrets.OPENAI_API_KEY != '' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: memory-bench
+
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_SMOKE: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Online smoke (chat + embedding)
+        run: |
+          pytest -q tests/test_adapters.py::test_openai_smoke_real_call --no-cov
+          pytest -q tests/test_retrieval_vector.py::test_openai_embedding_smoke_real_call --no-cov

@@ -6,6 +6,7 @@ from memory_bench.evaluators.runner import (
     run_evaluation,
 )
 from memory_bench.evaluators.scoring import (
+    constraint_adherence_score,
     constraint_violations,
     contradiction_count,
     memory_recall,
@@ -19,6 +20,7 @@ __all__ = [
     "summarize_results",
     "summarize_by_category",
     "memory_recall",
+    "constraint_adherence_score",
     "constraint_violations",
     "contradiction_count",
 ]

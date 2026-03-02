@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from memory_bench.evaluators.metrics import percentile, summarize_results
 from memory_bench.evaluators.scoring import (
+    constraint_adherence_score,
     constraint_violations,
     contradiction_count,
     memory_recall,
@@ -16,6 +17,23 @@ def test_memory_recall_and_contradiction() -> None:
     assert memory_recall(answer, expected) == 2 / 3
     assert contradiction_count(answer, expected) == 0
     assert contradiction_count("traveler_name=Jordan", expected) == 1
+
+
+def test_memory_recall_supports_alias_key_mapping() -> None:
+    answer = "style=high_protein drink=oat_latte budget=20"
+    expected = [
+        "breakfast_style=high_protein",
+        "favorite_drink=oat_latte",
+        "budget_usd=20",
+    ]
+    assert memory_recall(answer, expected) == 1.0
+
+
+def test_constraint_adherence_score_scales_with_violations() -> None:
+    constraints = ["format=json_only", "forbidden_word=sorry", "max_items=2"]
+    assert constraint_adherence_score(constraints, violations=0) == 1.0
+    assert constraint_adherence_score(constraints, violations=1) == 2 / 3
+    assert constraint_adherence_score(constraints, violations=5) == 0.0
 
 
 def test_constraint_violations_json_and_forbidden_word() -> None:

@@ -4,7 +4,7 @@ import json
 import re
 from typing import Iterable
 
-from memory_bench.strategies.parsing import extract_kv_pairs
+from memory_bench.strategies.parsing import extract_kv_pairs, normalize_fact_pair
 
 
 def memory_recall(answer: str, expected_facts: Iterable[str]) -> float:
@@ -12,8 +12,27 @@ def memory_recall(answer: str, expected_facts: Iterable[str]) -> float:
     if not facts:
         return 1.0
 
+    observed: dict[str, str] = {}
+    for key, value in extract_kv_pairs(answer):
+        observed[key.lower()] = value.lower()
+
     answer_lower = answer.lower()
-    hits = sum(1 for fact in facts if fact.lower() in answer_lower)
+    hits = 0
+    for fact in facts:
+        normalized = normalize_fact_pair(fact)
+        if normalized is None:
+            if fact.lower() in answer_lower:
+                hits += 1
+            continue
+
+        key, value = normalized
+        observed_value = observed.get(key.lower())
+        if observed_value == value.lower():
+            hits += 1
+            continue
+
+        if f"{key}={value}".lower() in answer_lower:
+            hits += 1
     return hits / len(facts)
 
 
@@ -57,13 +76,26 @@ def constraint_violations(answer: str, hard_constraints: Iterable[str]) -> int:
     return violations
 
 
+def constraint_adherence_score(
+    hard_constraints: Iterable[str],
+    violations: int,
+) -> float:
+    constraints = [constraint.strip() for constraint in hard_constraints if constraint.strip()]
+    total = len(constraints)
+    if total == 0:
+        return 1.0
+    clamped_violations = min(max(violations, 0), total)
+    return (total - clamped_violations) / total
+
+
 def contradiction_count(answer: str, expected_facts: Iterable[str]) -> int:
     expected: dict[str, str] = {}
     for fact in expected_facts:
-        if "=" not in fact:
+        normalized = normalize_fact_pair(fact)
+        if normalized is None:
             continue
-        key, value = fact.split("=", 1)
-        expected[key.strip().lower()] = value.strip().lower()
+        key, value = normalized
+        expected[key.lower()] = value.lower()
 
     observed: dict[str, str] = {}
     for key, value in extract_kv_pairs(answer):
